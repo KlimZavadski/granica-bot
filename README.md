@@ -142,12 +142,105 @@ granica-bot/
 3. **FSM-based flow** - Clean state management with aiogram FSM
 4. **Idempotent operations** - Database operations can be safely retried
 
+## Schedule Parser (Iteration 2)
+
+### Overview
+
+Automated parser for bus schedules from busfor.by (Минск → Варшава and reverse).
+
+### Research Findings
+
+**Target Site:** busfor.by
+**URL Structure:**
+```
+https://busfor.by/автобусы/Минск/Варшава?from_id=4102&to_id=3465&on=2025-12-05&passengers=1
+```
+
+**API Endpoints:**
+- `POST /api/v1/searches` - Create search
+- `GET /api/v1/searches/{search_id}` - Get results
+- `GET /api/v1/cities/autocomplete?query=Минск` - City search
+
+**Challenges:**
+- DataDome anti-bot protection
+- API requires authentication
+- Async JavaScript data loading
+
+### Implementation Plan
+
+#### **Phase 1: Infrastructure** ⏳
+- [ ] Database migration for `schedules` table
+- [ ] `agents/` folder structure
+- [ ] Base parser classes
+- [ ] Dependencies: playwright, tenacity, apscheduler
+
+#### **Phase 2: Parser (Playwright approach)**
+- [ ] Install & configure Playwright
+- [ ] Implement busfor.by parser
+- [ ] Data normalization layer
+- [ ] Save to database with deduplication
+
+#### **Phase 3: Agent & Automation**
+- [ ] Schedule Fetch Agent
+- [ ] Retry logic (3 attempts)
+- [ ] Error logging & monitoring
+- [ ] Cron scheduler (every 2-4 hours)
+
+### Parser Architecture
+
+```
+agents/
+├── __init__.py
+├── schedule_fetcher.py      # Main agent
+├── parsers/
+│   ├── __init__.py
+│   ├── base.py              # Base parser class
+│   └── busfor.py            # busfor.by parser
+└── utils.py                 # Retry, validation
+```
+
+### Database Schema - `schedules`
+
+```sql
+CREATE TABLE schedules (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    carrier_id UUID REFERENCES carriers(id),
+    origin TEXT NOT NULL,
+    destination TEXT NOT NULL,
+    departure_time_utc TIMESTAMP WITHOUT TIME ZONE NOT NULL,
+    arrival_time_utc TIMESTAMP WITHOUT TIME ZONE,
+    price DECIMAL(10,2),
+    currency TEXT,
+    external_id TEXT,  -- busfor ID
+    active BOOLEAN DEFAULT true,
+    created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT (NOW() AT TIME ZONE 'UTC'),
+    updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT (NOW() AT TIME ZONE 'UTC'),
+    UNIQUE(carrier_id, external_id, departure_time_utc)
+);
+```
+
+### Timezone Handling
+
+- **busfor.by displays local times:**
+  - Минск: Europe/Minsk (UTC+3)
+  - Варшава: Europe/Warsaw (UTC+1 winter / UTC+2 summer)
+- **All times converted to UTC before saving**
+- **Use pytz for conversions**
+
+### Deduplication Strategy
+
+- Use `external_id` from busfor
+- If no external ID: hash `(carrier + departure_time + route)`
+- `ON CONFLICT DO UPDATE` for price updates
+
+---
+
 ## Roadmap
 
-### Iteration 2 (Planned)
-- Automated bus schedule scraping
-- GPS-based checkpoint detection
-- Geofencing support
+### Iteration 2 (In Progress)
+- 🔄 Automated bus schedule scraping
+- ⏳ GPS-based checkpoint detection
+- ⏳ Geofencing support
 
 ### Iteration 3 (Planned)
 - Search by date/route

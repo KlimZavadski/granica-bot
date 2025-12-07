@@ -154,3 +154,8 @@ class Database:
 # Global database instance
 db = Database()
 
+
+def get_db() -> Client:
+    """Get Supabase client instance."""
+    return db.client
+
